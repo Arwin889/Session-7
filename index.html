@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wooden Phone Grid</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #1b0c07; }
+    body { min-height: 100vh; min-height: 100dvh; overflow: hidden; }
+    #game { position: relative; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+    #board, #background-layer { display: block; width: 100%; height: 100%; }
+    #background-layer { position: absolute; inset: 0; }
+    #board { position: relative; cursor: url('wooden-hammer.svg') 8 8, crosshair; }
+    #pause-button { position: absolute; z-index: 7; top: 2.5%; right: 2.5%; padding: 9px 16px; color: #2b1008; background: #fff4d6; border: 2px solid #2b1008; border-radius: 9px; font: 700 clamp(14px, 2vw, 18px) sans-serif; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+    #pause-button:hover { transform: translateY(-2px); }
+    #title { position: absolute; top: 2.5%; left: 0; width: 100%; text-align: center; color: #fff4d6; font: 800 clamp(24px, 5vw, 48px)/1 sans-serif; text-shadow: 3px 3px 4px #2b1008; pointer-events: none; }
+    #hud { position: absolute; top: 11%; left: 50%; transform: translateX(-50%); display: flex; justify-content: center; gap: clamp(24px, 6vw, 72px); padding: 10px 22px; white-space: nowrap; border: 2px solid #fff4d6; border-radius: 12px; }
+    #score, #timer { color: #fff4d6; -webkit-text-stroke: 1.5px #fff4d6; font: 700 clamp(18px, 3vw, 32px)/1 sans-serif; pointer-events: none; }
+    #board { transition: transform .8s ease-in; }
+    #game.ended #board { transform: translateX(110vw); }
+    #menu { position: absolute; inset: 25% 8% auto; display: none; padding: 28px 20px; text-align: center; color: #fff4d6; background: rgba(35, 15, 8, .94); border: 2px solid #fff4d6; border-radius: 16px; }
+    #game.ended #menu { display: block; animation: menu-in .45s ease-out .75s both; }
+    #menu h2 { margin: 0 0 12px; font: 800 clamp(26px, 6vw, 48px)/1 sans-serif; }
+    #final-score { margin-bottom: 24px; font: 700 clamp(20px, 4vw, 32px)/1 sans-serif; }
+    #result-message { margin: -8px 0 22px; font: 800 clamp(18px, 4vw, 28px)/1 sans-serif; }
+    .menu-button { margin: 5px; padding: 10px 18px; color: #2b1008; background: #fff4d6; border: 0; border-radius: 8px; font: 700 16px sans-serif; cursor: pointer; }
+    .menu-button { transition: transform .15s ease, box-shadow .15s ease; }
+    .menu-button:hover { transform: translateY(-4px) scale(1.05); box-shadow: 0 5px 0 rgba(0,0,0,.35); }
+    #celebration { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #pause-overlay { position: absolute; z-index: 6; inset: 0; display: none; place-items: center; color: #fff4d6; background: rgba(27, 12, 7, .42); font: 800 clamp(32px, 7vw, 72px)/1 sans-serif; text-shadow: 3px 3px 4px #2b1008; pointer-events: none; }
+    #game.paused #pause-overlay { display: grid; }
+    .confetti { position: absolute; top: -20px; width: 9px; height: 16px; animation: confetti-fall 2.8s linear forwards; }
+    #sad-emoji { position: absolute; top: 17%; left: 50%; transform: translateX(-50%); font-size: clamp(42px, 10vw, 82px); animation: sad-bounce .8s ease-out both; }
+    @keyframes confetti-fall { to { transform: translateY(110vh) rotate(720deg); } }
+    @keyframes sad-bounce { from { opacity: 0; transform: translateX(-50%) scale(.5); } 70% { transform: translateX(-50%) scale(1.15); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+    #feedback { position: absolute; z-index: 5; display: none; transform: translate(-50%, -50%); font: 900 clamp(24px, 5vw, 42px)/1 sans-serif; pointer-events: none; animation: feedback-fade 1s ease-out both; }
+    #feedback.plus { display: block; color: #35d05b; text-shadow: 2px 2px 0 #000, 4px 4px 0 rgba(0,0,0,.75), 0 5px 8px rgba(0,0,0,.8); }
+    #feedback.minus { display: block; color: #ff4747; text-shadow: 2px 2px 0 #000, 4px 4px 0 rgba(0,0,0,.75), 0 5px 8px rgba(0,0,0,.8); }
+    @keyframes feedback-fade { 0% { opacity: 0; transform: translate(-50%, -25%); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -100%); } }
+    @keyframes menu-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="background-layer" aria-hidden="true"></canvas>
+    <canvas id="board" aria-label="Wooden background with nine black-screen phones"></canvas>
+    <audio id="soundtrack" src="1PM.mp3" loop preload="auto"></audio>
+    <button id="pause-button" type="button">Pause</button>
+    <div id="title">Scam-a-Mole</div>
+    <div id="hud">
+      <div id="score">Score: 0</div>
+      <div id="timer">Time: 30</div>
+    </div>
+    <div id="feedback"></div>
+    <div id="celebration"></div>
+    <div id="pause-overlay" aria-hidden="true">Paused</div>
+    <section id="menu" aria-live="polite">
+      <h2>Game Over</h2>
+      <div id="final-score">Score: 0</div>
+      <div id="result-message"></div>
+      <button class="menu-button" id="replay">Replay</button>
+      <button class="menu-button" id="settings">Settings</button>
+    </section>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>
