@@ -12,10 +12,27 @@ const feedback = document.querySelector('#feedback');
 const celebration = document.querySelector('#celebration');
 const soundtrack = document.querySelector('#soundtrack');
 const pauseButton = document.querySelector('#pause-button');
-const phoneSound = new Audio('vibrate.mp3');
+const startButton = document.querySelector('#start-button');
+const settingsButton = document.querySelector('#settings');
+const settingsPanel = document.querySelector('#settings-panel');
+const closeSettingsButton = document.querySelector('#close-settings');
+const vibrationToggle = document.querySelector('#vibration-toggle');
+const settingsState = document.querySelector('#settings-state');
+const phoneSound = new Audio('ayayay-barbie-phone.mp3');
+const glassSound = new Audio('glass-shattering.mp3');
+const missSound = new Audio('enrique.mp3');
+const vibrationSound = new Audio('vibrate.mp3');
 phoneSound.preload = 'auto';
+glassSound.preload = 'auto';
+missSound.preload = 'auto';
+vibrationSound.preload = 'auto';
+phoneSound.volume = 1;
+glassSound.volume = 1;
+missSound.volume = 1;
+vibrationSound.volume = 1;
 let phoneSoundStopper;
-let phoneAudioUnlocked = false;
+let missAudioContext;
+let vibrationEnabled = true;
 
 soundtrack.volume = 0.35;
 const startSoundtrack = () => {
@@ -39,21 +56,45 @@ const playPhoneSound = () => {
   phoneSoundStopper = setTimeout(stopPhoneSound, 2000);
 };
 
-const unlockPhoneSound = () => {
-  if (phoneAudioUnlocked) return;
-  const wasMuted = phoneSound.muted;
-  phoneSound.muted = true;
-  phoneSound.currentTime = 0;
-  phoneSound.play().then(() => {
-    phoneSound.pause();
-    phoneSound.currentTime = 0;
-    phoneSound.muted = wasMuted;
-    phoneAudioUnlocked = true;
-    if (!paused && activePhone !== -1 && performance.now() < flashUntil) {
-      playPhoneSound();
+const playGlassSound = () => {
+  glassSound.pause();
+  glassSound.currentTime = 0;
+  glassSound.play().catch(() => {
+    // The click normally authorizes playback in the browser.
+  });
+};
+
+const playMissSound = () => {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (AudioContextClass && !missAudioContext) {
+    try {
+      missAudioContext = new AudioContextClass();
+      const source = missAudioContext.createMediaElementSource(missSound);
+      const gain = missAudioContext.createGain();
+      gain.gain.value = 3;
+      source.connect(gain).connect(missAudioContext.destination);
+    } catch {
+      missAudioContext = null;
     }
-  }).catch(() => {
-    phoneSound.muted = wasMuted;
+  }
+  if (missAudioContext?.state === 'suspended') missAudioContext.resume();
+  missSound.pause();
+  missSound.currentTime = 0;
+  missSound.play().catch(() => {
+    // The click normally authorizes playback in the browser.
+  });
+};
+
+const stopVibrationSound = () => {
+  vibrationSound.pause();
+  vibrationSound.currentTime = 0;
+};
+
+const playVibrationSound = () => {
+  if (!vibrationEnabled) return;
+  stopVibrationSound();
+  vibrationSound.play().catch(() => {
+    // The Start Game click authorizes playback in the browser.
   });
 };
 
@@ -73,6 +114,7 @@ let phoneRects = [];
 let timeLeft = 30;
 let ended = false;
 let paused = false;
+let gameStarted = false;
 let callTimer;
 let brokenGlassPhone = -1;
 let brokenGlassUntil = 0;
@@ -241,6 +283,10 @@ canvas.addEventListener('click', event => {
     x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
   );
   if (clicked === -1) return;
+  const hit = clicked === activePhone && performance.now() < flashUntil;
+  stopPhoneSound();
+  if (hit) playGlassSound();
+  else playMissSound();
   brokenGlassPhone = clicked;
   brokenGlassUntil = performance.now() + 220;
   clearTimeout(brokenGlassTimer);
@@ -250,7 +296,7 @@ canvas.addEventListener('click', event => {
     draw();
   }, 220);
   draw();
-  const change = clicked === activePhone && performance.now() < flashUntil ? 1 : -1;
+  const change = hit ? 1 : -1;
   score += change;
   scoreLabel.textContent = `Score: ${score}`;
   feedback.textContent = change > 0 ? '+1' : '-1';
@@ -281,17 +327,24 @@ Promise.all([
       draw();
       return;
     }
-    activePhone = Math.floor(Math.random() * 9);
-    flashUntil = performance.now() + 950;
-    playPhoneSound();
+  activePhone = Math.floor(Math.random() * 9);
+  flashUntil = performance.now() + 950;
+  playPhoneSound();
+    playVibrationSound();
     draw();
     setTimeout(draw, 1000);
     // Wait for the current phone to disappear before starting the cooldown.
     const cooldown = 200 + Math.random() * 800;
     callTimer = setTimeout(triggerCall, 1000 + cooldown);
   };
-  triggerCall();
-  const countdown = setInterval(() => {
+  let countdown;
+  const startGame = () => {
+    if (gameStarted) return;
+    gameStarted = true;
+    game.classList.add('started');
+    startSoundtrack();
+    triggerCall();
+    countdown = setInterval(() => {
     if (paused) return;
     if (timeLeft > 0) timeLeft -= 1;
     timerLabel.textContent = `Time: ${timeLeft}`;
@@ -301,6 +354,7 @@ Promise.all([
       activePhone = -1;
       flashUntil = 0;
       stopPhoneSound();
+      stopVibrationSound();
       finalScore.textContent = `Score: ${score}`;
       const messages = score <= -10
         ? ['Your phone is filing a restraining order.', 'Impressive. Every call was a trap.', 'The scammers are sending you a thank-you card.']
@@ -331,7 +385,9 @@ Promise.all([
       game.classList.add('ended');
       draw();
     }
-  }, 1000);
+    }, 1000);
+  };
+  startButton.addEventListener('click', startGame);
 });
 
 replayButton.addEventListener('click', () => window.location.reload());
@@ -343,6 +399,7 @@ pauseButton.addEventListener('click', () => {
   game.classList.toggle('paused', paused);
   if (paused) {
     stopPhoneSound();
+    stopVibrationSound();
     soundtrack.pause();
   } else {
     startSoundtrack();
@@ -350,11 +407,20 @@ pauseButton.addEventListener('click', () => {
   }
 });
 
-// Start music after the first user gesture so browser autoplay policies allow it.
-const unlockAudio = () => {
-  startSoundtrack();
-  unlockPhoneSound();
-};
-document.addEventListener('pointerdown', unlockAudio);
-document.addEventListener('keydown', unlockAudio);
+settingsButton.addEventListener('click', () => {
+  game.classList.add('settings-open');
+});
+
+closeSettingsButton.addEventListener('click', () => {
+  game.classList.remove('settings-open');
+});
+
+vibrationToggle.addEventListener('click', () => {
+  vibrationEnabled = !vibrationEnabled;
+  vibrationToggle.classList.toggle('enabled', vibrationEnabled);
+  vibrationToggle.setAttribute('aria-pressed', String(vibrationEnabled));
+  settingsState.textContent = vibrationEnabled ? 'On' : 'Off';
+  if (!vibrationEnabled) stopVibrationSound();
+});
+
 window.addEventListener('resize', draw);
