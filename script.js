@@ -115,6 +115,7 @@ let timeLeft = 30;
 let ended = false;
 let paused = false;
 let gameStarted = false;
+let gameStartTime = 0;
 let callTimer;
 let brokenGlassPhone = -1;
 let brokenGlassUntil = 0;
@@ -334,13 +335,17 @@ Promise.all([
     draw();
     setTimeout(draw, 1000);
     // Wait for the current phone to disappear before starting the cooldown.
-    const cooldown = 200 + Math.random() * 800;
-    callTimer = setTimeout(triggerCall, 1000 + cooldown);
+    const speedLevel = Math.floor((performance.now() - gameStartTime) / 10000);
+    const finalRound = timeLeft <= 10;
+    const baseDelay = finalRound ? 60 : Math.max(250, 1000 * Math.pow(0.6, speedLevel));
+    const cooldown = finalRound ? Math.random() * 40 : Math.random() * Math.max(100, baseDelay * 0.8);
+    callTimer = setTimeout(triggerCall, baseDelay + cooldown);
   };
   let countdown;
   const startGame = () => {
     if (gameStarted) return;
     gameStarted = true;
+    gameStartTime = performance.now();
     game.classList.add('started');
     startSoundtrack();
     triggerCall();
